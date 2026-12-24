@@ -1,0 +1,14 @@
+{
+  "name": "auto-improver-panel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Painel visual do Auto-Improver pronto para deploy no Coolify com Runner local no PC",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

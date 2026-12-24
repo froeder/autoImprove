@@ -1,0 +1,17 @@
+services:
+  auto-improver-panel:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3847}:3847"
+    environment:
+      PORT: "3847"
+      DATA_DIR: "/data"
+      PANEL_PASSWORD: "${PANEL_PASSWORD:-}"
+      RUNNER_TOKEN: "${RUNNER_TOKEN:-}"
+      SESSION_SECRET: "${SESSION_SECRET:-}"
+    volumes:
+      - panel_data:/data
+
+volumes:
+  panel_data:
