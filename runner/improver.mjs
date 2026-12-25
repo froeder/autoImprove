@@ -403,6 +403,11 @@ function cmdPick(cfg, args) {
   let project;
   if (args.project && args.project !== 'auto') {
     project = getProject(cfg, args.project);
+    if (!repoExists(project)) {
+      throw new Error(
+        `Projeto "${project.id}" não está clonado neste servidor (path="${project.path || ''}"). Clone o repositório na aba Projetos antes de executar.`
+      );
+    }
   } else {
     const candidates = cfg.projects
       .filter((p) => p.enabled && repoExists(p))
@@ -411,14 +416,14 @@ function cmdPick(cfg, args) {
         return !lock || lock.stale;
       })
       .map((p) => {
-        const hist = readHistory(p.id, 100).filter((h) => h.status === 'pr-opened');
+        const hist = readHistory(p.id, 100).filter((h) => h.status === 'pr-opened' || h.status === 'branch-pushed');
         const last = hist[hist.length - 1];
         return { project: p, lastTs: last ? new Date(last.finishedAt).getTime() : 0 };
       })
       .sort((a, b) => a.lastTs - b.lastTs);
 
     if (candidates.length === 0) {
-      throw new Error('Nenhum projeto disponível (todos desabilitados ou com lock ativo).');
+      throw new Error('Nenhum projeto disponível (todos desabilitados, não clonados ou com lock ativo).');
     }
     project = candidates[0].project;
   }

@@ -278,21 +278,95 @@ function renderTopbarAndKpis() {
 
 // --- TAB 1: LAUNCHPAD ---
 
+const launchHtmlCache = {
+  projects: '',
+  modes: '',
+  backlog: '',
+  outputs: '',
+  agents: ''
+};
+
+function setHtmlIfChanged(el, cacheKey, html) {
+  if (launchHtmlCache[cacheKey] === html) return;
+  launchHtmlCache[cacheKey] = html;
+  el.innerHTML = html;
+}
+
+function predictNextAutoProject(projects) {
+  const candidates = (projects || [])
+    .filter((p) => p.enabled && p.exists !== false && !p.locked)
+    .map((p) => ({
+      project: p,
+      lastTs: p.lastRun ? new Date(p.lastRun).getTime() : 0
+    }))
+    .sort((a, b) => a.lastTs - b.lastTs);
+  return candidates[0]?.project || null;
+}
+
+// Event delegation so SSE re-renders never swallow clicks
+document.getElementById('launch-projects-grid').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-pick-project]');
+  if (!btn) return;
+  const id = btn.dataset.pickProject;
+  if (id === 'auto') {
+    ui.selectedProjects = new Set(['auto']);
+  } else {
+    ui.selectedProjects.delete('auto');
+    if (ui.selectedProjects.has(id)) {
+      ui.selectedProjects.delete(id);
+      if (ui.selectedProjects.size === 0) ui.selectedProjects.add('auto');
+    } else {
+      ui.selectedProjects.add(id);
+    }
+  }
+  renderLaunchpad();
+});
+
+document.getElementById('mode-grid').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-pick-mode]');
+  if (!btn) return;
+  ui.selectedMode = btn.dataset.pickMode;
+  renderLaunchpad();
+});
+
+document.getElementById('backlog-quick-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-backlog-text]');
+  if (!btn) return;
+  document.getElementById('custom-prompt').value = btn.dataset.backlogText;
+  ui.selectedMode = 'backlog';
+  renderLaunchpad();
+});
+
+document.getElementById('output-grid').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-pick-output]');
+  if (!btn) return;
+  ui.selectedOutput = btn.dataset.pickOutput;
+  renderLaunchpad();
+});
+
+document.getElementById('agent-grid').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-pick-agent]');
+  if (!btn) return;
+  ui.selectedAgent = btn.dataset.pickAgent;
+  renderLaunchpad();
+});
+
 function renderLaunchpad() {
   const search = (document.getElementById('launch-project-search').value || '').toLowerCase();
   const projects = ui.state.projects || [];
   const grid = document.getElementById('launch-projects-grid');
 
+  const eligibleCount = projects.filter((p) => p.enabled && p.exists !== false && !p.locked).length;
   const autoSelected = ui.selectedProjects.has('auto');
   let html = `
     <button type="button" class="pick-card ${autoSelected ? 'selected' : ''}" data-pick-project="auto">
       <div class="pick-card-top">
-        <span class="pick-card-title">✨ Auto (próximo da fila)</span>
+        <span class="pick-card-title">${autoSelected ? '✓ ' : ''}✨ Auto (próximo da fila)</span>
         <span class="badge badge-accent">Smart</span>
       </div>
-      <div class="pick-card-stack">Escolhe automaticamente o projeto ativo há mais tempo sem melhoria e livre de lock.</div>
+      <div class="pick-card-stack">Escolhe automaticamente o projeto ativo e clonado há mais tempo sem melhoria e livre de lock.</div>
       <div class="pick-card-meta">
-        <span>${projects.filter((p) => p.enabled && !p.locked).length} elegíveis</span>
+        <span>${eligibleCount} elegíveis</span>
         <span>1 ciclo</span>
       </div>
     </button>
@@ -302,16 +376,19 @@ function renderLaunchpad() {
     if (search && !`${p.id} ${p.name} ${p.stack}`.toLowerCase().includes(search)) continue;
     const isSel = ui.selectedProjects.has(p.id);
     const openBacklog = parseBacklogItems(p.backlogContent).filter((i) => !i.done).length;
-    const statusBadge = !p.enabled
-      ? '<span class="badge badge-muted">Pausado</span>'
-      : p.locked
-        ? `<span class="badge badge-warn">Lock (${esc(p.lockedBy || 'ativo')})</span>`
-        : '<span class="badge badge-success">Livre</span>';
+    const notCloned = p.exists === false;
+    const statusBadge = notCloned
+      ? '<span class="badge badge-danger">Não clonado</span>'
+      : !p.enabled
+        ? '<span class="badge badge-muted">Pausado</span>'
+        : p.locked
+          ? `<span class="badge badge-warn">Lock (${esc(p.lockedBy || 'ativo')})</span>`
+          : '<span class="badge badge-success">Livre</span>';
 
     html += `
-      <button type="button" class="pick-card ${isSel ? 'selected' : ''} ${!p.enabled ? 'paused' : ''}" data-pick-project="${esc(p.id)}">
+      <button type="button" class="pick-card ${isSel ? 'selected' : ''} ${(!p.enabled || notCloned) ? 'paused' : ''}" data-pick-project="${esc(p.id)}">
         <div class="pick-card-top">
-          <span class="pick-card-title">${esc(p.name || p.id)}</span>
+          <span class="pick-card-title">${isSel ? '✓ ' : ''}${esc(p.name || p.id)}</span>
           ${statusBadge}
         </div>
         <div class="pick-card-stack">${esc(p.stack || p.id)}</div>
@@ -322,40 +399,17 @@ function renderLaunchpad() {
       </button>
     `;
   }
-  grid.innerHTML = html;
-
-  grid.querySelectorAll('[data-pick-project]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.pickProject;
-      if (id === 'auto') {
-        ui.selectedProjects = new Set(['auto']);
-      } else {
-        ui.selectedProjects.delete('auto');
-        if (ui.selectedProjects.has(id)) {
-          ui.selectedProjects.delete(id);
-          if (ui.selectedProjects.size === 0) ui.selectedProjects.add('auto');
-        } else {
-          ui.selectedProjects.add(id);
-        }
-      }
-      renderLaunchpad();
-    });
-  });
+  setHtmlIfChanged(grid, 'projects', html);
 
   // Modes
   const modeGrid = document.getElementById('mode-grid');
-  modeGrid.innerHTML = MODES.map((m) => `
+  const modesHtml = MODES.map((m) => `
     <button type="button" class="choice-card ${ui.selectedMode === m.id ? 'selected' : ''}" data-pick-mode="${m.id}">
       <span class="choice-title">${m.icon} ${esc(m.label)}</span>
       <span class="choice-desc">${esc(m.desc)}</span>
     </button>
   `).join('');
-  modeGrid.querySelectorAll('[data-pick-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      ui.selectedMode = btn.dataset.pickMode;
-      renderLaunchpad();
-    });
-  });
+  setHtmlIfChanged(modeGrid, 'modes', modesHtml);
 
   // Backlog quick pick when 1 specific project is selected
   const quickBox = document.getElementById('backlog-quick-pick');
@@ -366,18 +420,12 @@ function renderLaunchpad() {
     const openItems = parseBacklogItems(proj?.backlogContent).filter((i) => !i.done);
     if (openItems.length > 0 && (ui.selectedMode === 'backlog' || ui.selectedMode === 'auto')) {
       quickBox.classList.remove('hidden');
-      quickList.innerHTML = openItems.slice(0, 8).map((item) => `
+      const backlogHtml = openItems.slice(0, 8).map((item) => `
         <button type="button" class="chip-btn" data-backlog-text="${esc(item.text)}" title="${esc(item.text)}">
           + ${esc(item.text)}
         </button>
       `).join('');
-      quickList.querySelectorAll('[data-backlog-text]').forEach((b) => {
-        b.addEventListener('click', () => {
-          document.getElementById('custom-prompt').value = b.dataset.backlogText;
-          ui.selectedMode = 'backlog';
-          renderLaunchpad();
-        });
-      });
+      setHtmlIfChanged(quickList, 'backlog', backlogHtml);
     } else {
       quickBox.classList.add('hidden');
     }
@@ -387,23 +435,18 @@ function renderLaunchpad() {
 
   // Outputs
   const outGrid = document.getElementById('output-grid');
-  outGrid.innerHTML = OUTPUTS.map((o) => `
+  const outputsHtml = OUTPUTS.map((o) => `
     <button type="button" class="choice-card ${ui.selectedOutput === o.id ? 'selected' : ''}" data-pick-output="${o.id}">
       <span class="choice-title">${o.icon} ${esc(o.label)}</span>
       <span class="choice-desc">${esc(o.desc)}</span>
     </button>
   `).join('');
-  outGrid.querySelectorAll('[data-pick-output]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      ui.selectedOutput = btn.dataset.pickOutput;
-      renderLaunchpad();
-    });
-  });
+  setHtmlIfChanged(outGrid, 'outputs', outputsHtml);
 
   // Agents
   const caps = ui.state.runner?.capabilities || {};
   const agentGrid = document.getElementById('agent-grid');
-  agentGrid.innerHTML = AGENTS.map((a) => {
+  const agentsHtml = AGENTS.map((a) => {
     let hint = '';
     if (a.id === 'claude') hint = caps.claude ? ' · ✅ detectado' : ' · não detectado';
     if (a.id === 'antigravity') hint = caps.antigravity ? ' · ✅ API ativa' : ' · modo assistido';
@@ -414,24 +457,32 @@ function renderLaunchpad() {
       </button>
     `;
   }).join('');
-  agentGrid.querySelectorAll('[data-pick-agent]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      ui.selectedAgent = btn.dataset.pickAgent;
-      renderLaunchpad();
-    });
-  });
+  setHtmlIfChanged(agentGrid, 'agents', agentsHtml);
 
   // Summary
   const selList = [...ui.selectedProjects];
+  const unclonedSelected = selList
+    .filter((id) => id !== 'auto')
+    .map((id) => projects.find((p) => p.id === id))
+    .filter((p) => p && p.exists === false);
+  const nextAuto = selList.includes('auto') ? predictNextAutoProject(projects) : null;
   const modeObj = MODES.find((m) => m.id === ui.selectedMode);
   const outObj = OUTPUTS.find((o) => o.id === ui.selectedOutput);
   const agentObj = AGENTS.find((a) => a.id === ui.selectedAgent);
-  const countLabel = selList.length > 1 ? `${selList.length} projetos (${selList.join(', ')})` : selList[0];
+  const countLabel = selList.length > 1
+    ? `${selList.length} projetos (${selList.join(', ')})`
+    : selList[0] === 'auto'
+      ? (nextAuto ? `auto → ${nextAuto.id}` : 'auto')
+      : selList[0];
+
   document.getElementById('launch-summary').innerHTML = `
     Resumo: <strong>${esc(countLabel)}</strong> · Modo <strong>${esc(modeObj?.label)}</strong> · Saída <strong>${esc(outObj?.label)}</strong> · Agente <strong>${esc(agentObj?.label)}</strong>
-    ${!ui.state.runner.online ? '<br><span style="color:var(--warn)">⚠ Runner offline — o job ficará na fila e rodará assim que o PC conectar.</span>' : ''}
+    ${unclonedSelected.length > 0 ? `<br><span style="color:var(--danger)">⚠ Projeto não clonado no servidor: ${esc(unclonedSelected.map((p) => p.id).join(', '))}. Vá na aba "Projetos & Backlogs" para clonar primeiro.</span>` : ''}
+    ${!ui.state.runner.online ? '<br><span style="color:var(--warn)">⚠ Runner offline — o job ficará na fila e rodará assim que o servidor conectar.</span>' : ''}
   `;
-  document.getElementById('btn-launch-job').textContent =
+  const launchBtn = document.getElementById('btn-launch-job');
+  launchBtn.disabled = unclonedSelected.length > 0;
+  launchBtn.textContent =
     selList.length > 1 ? `🚀 Enfileirar ${selList.length} Melhorias` : '🚀 Disparar Melhoria';
 }
 
@@ -976,14 +1027,24 @@ function renderProjectsTab() {
         </div>
 
         <div class="proj-card-actions">
+          ${p.exists !== false ? `<button type="button" class="btn btn-primary btn-sm" data-launch-project="${esc(p.id)}">🚀 Melhorar</button>` : ''}
           ${p.exists === false && p.remote ? `<button type="button" class="btn btn-success btn-sm" data-clone-project="${esc(p.id)}">📥 Clonar</button>` : ''}
-          <button type="button" class="btn btn-primary btn-sm" data-open-backlog="${esc(p.id)}">📋 Backlog (${openCount})</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-open-backlog="${esc(p.id)}">📋 Backlog (${openCount})</button>
           <button type="button" class="btn btn-ghost btn-sm" data-edit-project="${esc(p.id)}">⚙️ Configurar</button>
           ${p.locked ? `<button type="button" class="btn btn-danger btn-sm" data-release-lock="${esc(p.id)}">🔓 Liberar Lock</button>` : ''}
         </div>
       </div>
     `;
   }).join('');
+
+  grid.querySelectorAll('[data-launch-project]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.launchProject;
+      ui.selectedProjects = new Set([id]);
+      switchTab('launch');
+      toast(`Projeto "${id}" selecionado para melhoria.`, 'info');
+    });
+  });
 
   grid.querySelectorAll('[data-clone-project]').forEach((btn) => {
     btn.addEventListener('click', async () => {

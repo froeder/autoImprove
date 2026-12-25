@@ -363,22 +363,25 @@ async function handleCommand(cmd) {
 
 // --- Job Prompt Builder ---
 
-function buildJobPrompt(job, resolvedProjectId, agentName, reportFilePath) {
+function buildJobPrompt(job, resolvedProjectId, repoPath, agentName, reportFilePath) {
   const focusBlock = job.customPrompt
     ? `\nInstruções extras / foco específico do usuário:\n"""\n${job.customPrompt}\n"""\n`
     : '';
+  const repoPathPosix = String(repoPath || '').replace(/\\/g, '/');
 
   if (job.outputMode === 'report-only') {
     return [
       `Você está executando o Auto-Improver Hub no modo SOMENTE RELATÓRIO (auditoria, sem editar código).`,
       `Projeto alvo: ${resolvedProjectId}`,
+      `Caminho do repositório alvo: ${repoPathPosix}`,
       `Modo de análise: ${job.mode}`,
       focusBlock,
       `Regras obrigatórias:`,
+      `0. Trabalhe EXCLUSIVAMENTE no projeto "${resolvedProjectId}" (${repoPathPosix}). NUNCA inspecione, altere ou troque para outro projeto.`,
       `1. Leia ${HUB_DIR_POSIX}/PLAYBOOK.md e rode:`,
       `   node ${HUB_DIR_POSIX}/improver.mjs pick --project ${resolvedProjectId} --mode ${job.mode}`,
       `2. NÃO crie worktree, NÃO edite nenhum arquivo do repositório alvo e NÃO abra PR.`,
-      `3. Inspecione o repositório (somente leitura) + \`gh pr list --limit 10\` e produza uma auditoria detalhada e acionável em português com:`,
+      `3. Inspecione o repositório em ${repoPathPosix} (somente leitura) + \`gh pr list --limit 10\` e produza uma auditoria detalhada e acionável em português com:`,
       `   - Principais achados priorizados (crítico / alto / médio)`,
       `   - Arquivos e linhas relevantes`,
       `   - Plano concreto de correção/melhoria`,
@@ -400,13 +403,15 @@ function buildJobPrompt(job, resolvedProjectId, agentName, reportFilePath) {
   return [
     `Você está executando o Auto-Improver Hub como --agent ${agentName}.`,
     `Projeto alvo: ${resolvedProjectId}`,
+    `Caminho do repositório alvo: ${repoPathPosix}`,
     `Modo: ${job.mode}`,
     `Saída desejada: ${outputNote}`,
     focusBlock,
     `Siga rigorosamente estes passos:`,
+    `0. Trabalhe EXCLUSIVAMENTE no projeto "${resolvedProjectId}" (${repoPathPosix}). NUNCA inspecione, altere ou troque para outro projeto.`,
     `1. Leia ${HUB_DIR_POSIX}/PLAYBOOK.md.`,
     `2. Rode: node ${HUB_DIR_POSIX}/improver.mjs pick --project ${resolvedProjectId} --mode ${job.mode}`,
-    `3. Inspecione o repositório alvo (somente leitura) + \`gh pr list --limit 10\` e escolha 1 melhoria focada, concreta e de alto impacto que não duplique histórico nem PRs abertos.`,
+    `3. Inspecione o repositório alvo em ${repoPathPosix} (somente leitura) + \`gh pr list --limit 10\` e escolha 1 melhoria focada, concreta e de alto impacto que não duplique histórico nem PRs abertos.`,
     `4. Crie o worktree isolado:`,
     `   node ${HUB_DIR_POSIX}/improver.mjs start --project ${resolvedProjectId} --mode ${job.mode} --slug <slug-curto> --agent ${agentName}`,
     `5. Implemente a melhoria EXCLUSIVAMENTE dentro do worktreePath retornado. Nunca edite o checkout principal.`,
@@ -653,13 +658,25 @@ async function executeJob(job) {
   activeJobId = job.id;
   try {
     fs.mkdirSync(TMP_DIR, { recursive: true });
+    const requestedProjectId = String(job.projectId || 'auto').trim() || 'auto';
     // Resolve project via improver.mjs pick
-    const pickRes = runImproverCli(['pick', '--project', job.projectId || 'auto', '--mode', job.mode || 'auto']);
+    const pickRes = runImproverCli(['pick', '--project', requestedProjectId, '--mode', job.mode || 'auto']);
     if (!pickRes.ok) {
       throw new Error(pickRes.stderr || pickRes.stdout || 'Falha ao selecionar projeto com improver.mjs pick');
     }
     const picked = JSON.parse(pickRes.stdout);
-    const resolvedProjectId = picked.project.id;
+    const resolvedProjectId = picked.project?.id;
+    const repoPath = picked.project?.path;
+    if (!resolvedProjectId || !repoPath || !fs.existsSync(path.join(repoPath, '.git'))) {
+      throw new Error(
+        `Projeto "${resolvedProjectId || requestedProjectId}" não está clonado neste servidor (path="${repoPath || ''}"). Clone o repositório na aba Projetos antes de executar.`
+      );
+    }
+    if (requestedProjectId !== 'auto' && resolvedProjectId.toLowerCase() !== requestedProjectId.toLowerCase()) {
+      throw new Error(
+        `Projeto resolvido ("${resolvedProjectId}") diverge do projeto solicitado ("${requestedProjectId}").`
+      );
+    }
 
     const caps = getCapabilities();
     const chosenAgent = job.agent === 'auto'
@@ -667,7 +684,7 @@ async function executeJob(job) {
       : job.agent;
 
     const reportFilePath = path.join(TMP_DIR, `${job.id}-report.md`);
-    const prompt = buildJobPrompt(job, resolvedProjectId, chosenAgent, reportFilePath);
+    const prompt = buildJobPrompt(job, resolvedProjectId, repoPath, chosenAgent, reportFilePath);
 
     if (chosenAgent === 'claude') {
       if (!caps.claudeBin) {
