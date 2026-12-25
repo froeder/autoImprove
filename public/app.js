@@ -802,11 +802,118 @@ document.getElementById('outputs-filter-status').addEventListener('change', () =
 
 // --- TAB 3: PROJECTS & BACKLOGS ---
 
-function renderProjectsTab() {
-  const scanInput = document.getElementById('scan-dir-input');
-  if (!scanInput.value) {
-    scanInput.value = ui.state.runner?.scanDir || 'C:/Users/jhoei/Documents';
+let ghCardDismissedAt = null;
+const selectedGhRepos = new Set();
+
+function renderGithubReposCard() {
+  const card = document.getElementById('gh-repos-card');
+  const lastGh = ui.state.lastGithubRepos;
+  if (!lastGh || (ghCardDismissedAt && ghCardDismissedAt === lastGh.fetchedAt)) {
+    card.classList.add('hidden');
+    return;
   }
+
+  card.classList.remove('hidden');
+  const query = (document.getElementById('gh-repos-search').value || '').trim().toLowerCase();
+  const allRepos = lastGh.repos || [];
+  const filtered = allRepos.filter((r) => {
+    if (!query) return true;
+    return `${r.name} ${r.nameWithOwner} ${r.description || ''}`.toLowerCase().includes(query);
+  });
+
+  const clonedCount = allRepos.filter((r) => r.cloned).length;
+  const availableCount = allRepos.filter((r) => !r.cloned && !r.dirConflict).length;
+  const warnText = !lastGh.ghAvailable && lastGh.ghError ? ` · ⚠️ ${lastGh.ghError}` : '';
+  document.getElementById('gh-repos-meta').textContent =
+    `Destino: ${lastGh.reposDir} · ${clonedCount} já clonado(s) · ${availableCount} disponível(is) · ${fmtDate(lastGh.fetchedAt)}${warnText}`;
+
+  const listEl = document.getElementById('gh-repos-list');
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<p class="muted">Nenhum repositório encontrado para o filtro atual.</p>`;
+  } else {
+    listEl.innerHTML = filtered.map((r) => {
+      const key = r.nameWithOwner || r.remote || r.name;
+      const disabled = r.cloned || r.dirConflict;
+      const checked = !disabled && selectedGhRepos.has(key);
+      const statusBadge = r.cloned
+        ? `<span class="badge badge-success">✅ Já clonado</span>`
+        : r.dirConflict
+          ? `<span class="badge badge-warn">⚠️ Conflito de pasta</span>`
+          : `<span class="badge badge-info">📦 Disponível</span>`;
+      return `
+        <label class="scan-item" style="${disabled ? 'opacity:0.72' : ''}">
+          <input type="checkbox" class="gh-repo-checkbox" data-gh-key="${esc(key)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''} style="width:auto" />
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong>${esc(r.nameWithOwner || r.name)}</strong>
+              ${statusBadge}
+              ${r.isPrivate ? '<span class="badge badge-muted">🔒 Privado</span>' : ''}
+              ${r.registered ? `<span class="badge badge-accent">No Hub (${esc(r.projectId)})</span>` : ''}
+            </div>
+            <div class="proj-card-path">
+              ${r.cloned ? `Clonado em: ${esc(r.localPath)}` : `Destino: ${esc(r.targetPath)}`}
+              ${r.description ? ` · ${esc(r.description)}` : ''}
+            </div>
+          </div>
+        </label>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('.gh-repo-checkbox').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const key = chk.dataset.ghKey;
+        if (chk.checked) selectedGhRepos.add(key);
+        else selectedGhRepos.delete(key);
+        updateCloneSelectedButton();
+      });
+    });
+  }
+
+  updateCloneSelectedButton();
+}
+
+function updateCloneSelectedButton() {
+  const btn = document.getElementById('btn-clone-selected');
+  if (!btn) return;
+  const count = selectedGhRepos.size;
+  btn.textContent = count > 0 ? `Clonar selecionados (${count})` : 'Clonar selecionados';
+  btn.disabled = count === 0;
+}
+
+function renderProjectsTab() {
+  const defaultDir = ui.state.runner?.scanDir || '/home/ubuntu/repos';
+  const scanInput = document.getElementById('scan-dir-input');
+  if (!scanInput.value) scanInput.value = defaultDir;
+  const cloneInput = document.getElementById('clone-dir-input');
+  if (!cloneInput.value) cloneInput.value = defaultDir;
+
+  // Clone result banner
+  const cloneBanner = document.getElementById('clone-result-banner');
+  const lastClone = ui.state.lastCloneResult;
+  if (lastClone && lastClone.finishedAt) {
+    cloneBanner.classList.remove('hidden');
+    if (lastClone.ok) {
+      const items = (lastClone.results || []).map((r) => {
+        const icon = r.status === 'cloned' ? '✅' : r.status === 'already-cloned' ? '⏭️' : '❌';
+        return `<span class="badge badge-muted">${icon} ${esc(r.nameWithOwner || r.name)}: ${esc(r.status === 'cloned' ? 'clonado' : r.status === 'already-cloned' ? 'já estava clonado' : (r.error || 'erro'))}</span>`;
+      }).join(' ');
+      cloneBanner.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <strong>Último clone (${fmtDate(lastClone.finishedAt)}):</strong>
+            ${lastClone.cloned} clonado(s), ${lastClone.alreadyCloned} já estava(m) clonado(s), ${lastClone.failed} falha(s).
+          </div>
+          <div class="inline-actions">${items}</div>
+        </div>
+      `;
+    } else {
+      cloneBanner.innerHTML = `<strong>❌ Falha ao clonar (${fmtDate(lastClone.finishedAt)}):</strong> ${esc(lastClone.error || 'Erro desconhecido')}`;
+    }
+  } else {
+    cloneBanner.classList.add('hidden');
+  }
+
+  renderGithubReposCard();
 
   // Last scan results
   const scanCard = document.getElementById('scan-results-card');
@@ -834,7 +941,7 @@ function renderProjectsTab() {
   const grid = document.getElementById('projects-manage-grid');
   const projects = ui.state.projects || [];
   if (projects.length === 0) {
-    grid.innerHTML = `<div class="card empty-state" style="grid-column:1/-1"><h3>Nenhum projeto sincronizado ainda</h3><p class="muted">Inicie o runner local no seu PC para sincronizar <code>projects.json</code> e <code>backlogs/</code>.</p></div>`;
+    grid.innerHTML = `<div class="card empty-state" style="grid-column:1/-1"><h3>Nenhum projeto sincronizado ainda</h3><p class="muted">Conecte o runner no seu servidor Ubuntu e clique em <strong>Buscar do GitHub</strong> para escolher quais repositórios clonar.</p></div>`;
     return;
   }
 
@@ -861,7 +968,7 @@ function renderProjectsTab() {
           <span class="badge badge-muted">PRs: ${p.prCount || 0}</span>
           <span class="badge ${openCount ? 'badge-accent' : 'badge-muted'}">Backlog: ${openCount} aberto(s)</span>
           ${p.locked ? `<span class="badge badge-warn">🔒 Lock (${esc(p.lockedBy)})</span>` : '<span class="badge badge-success">Livre</span>'}
-          ${p.exists === false ? '<span class="badge badge-danger">Repo ausente no PC</span>' : ''}
+          ${p.exists === false ? '<span class="badge badge-danger">Não clonado no servidor</span>' : '<span class="badge badge-success">Clonado</span>'}
         </div>
 
         <div style="font-size:12px" class="muted">
@@ -869,6 +976,7 @@ function renderProjectsTab() {
         </div>
 
         <div class="proj-card-actions">
+          ${p.exists === false && p.remote ? `<button type="button" class="btn btn-success btn-sm" data-clone-project="${esc(p.id)}">📥 Clonar</button>` : ''}
           <button type="button" class="btn btn-primary btn-sm" data-open-backlog="${esc(p.id)}">📋 Backlog (${openCount})</button>
           <button type="button" class="btn btn-ghost btn-sm" data-edit-project="${esc(p.id)}">⚙️ Configurar</button>
           ${p.locked ? `<button type="button" class="btn btn-danger btn-sm" data-release-lock="${esc(p.id)}">🔓 Liberar Lock</button>` : ''}
@@ -876,6 +984,25 @@ function renderProjectsTab() {
       </div>
     `;
   }).join('');
+
+  grid.querySelectorAll('[data-clone-project]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.cloneProject;
+      const proj = projects.find((x) => x.id === id);
+      if (!proj) return;
+      const dir = document.getElementById('clone-dir-input').value.trim();
+      try {
+        await api('/api/repos/clone', {
+          method: 'POST',
+          body: JSON.stringify({
+            dir,
+            repos: [{ id: proj.id, name: proj.id, folderName: proj.id, remote: proj.remote, defaultBranch: proj.defaultBranch || 'main' }]
+          })
+        });
+        toast(`Verificando e clonando ${proj.id} no servidor...`, 'info');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  });
 
   grid.querySelectorAll('[data-toggle-project]').forEach((chk) => {
     chk.addEventListener('change', async () => {
@@ -909,11 +1036,68 @@ function renderProjectsTab() {
   });
 }
 
+document.getElementById('btn-fetch-gh-repos').addEventListener('click', async () => {
+  const dir = document.getElementById('clone-dir-input').value.trim();
+  ghCardDismissedAt = null;
+  try {
+    await api('/api/github/repos', { method: 'POST', body: JSON.stringify({ dir }) });
+    toast(ui.state.runner.online ? 'Consultando GitHub e verificando clones locais...' : 'Consulta enfileirada (aguardando runner conectar).', 'info');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+document.getElementById('gh-repos-search').addEventListener('input', () => renderGithubReposCard());
+
+document.getElementById('btn-gh-select-available').addEventListener('click', () => {
+  const repos = ui.state.lastGithubRepos?.repos || [];
+  for (const r of repos) {
+    if (!r.cloned && !r.dirConflict) {
+      selectedGhRepos.add(r.nameWithOwner || r.remote || r.name);
+    }
+  }
+  renderGithubReposCard();
+});
+
+document.getElementById('btn-gh-clear-selection').addEventListener('click', () => {
+  selectedGhRepos.clear();
+  renderGithubReposCard();
+});
+
+document.getElementById('btn-dismiss-gh').addEventListener('click', () => {
+  ghCardDismissedAt = ui.state.lastGithubRepos?.fetchedAt || 'dismissed';
+  document.getElementById('gh-repos-card').classList.add('hidden');
+});
+
+document.getElementById('btn-clone-selected').addEventListener('click', async () => {
+  const allRepos = ui.state.lastGithubRepos?.repos || [];
+  const chosen = allRepos.filter((r) => !r.cloned && !r.dirConflict && selectedGhRepos.has(r.nameWithOwner || r.remote || r.name));
+  if (chosen.length === 0) return toast('Selecione ao menos um repositório disponível.', 'error');
+  const dir = document.getElementById('clone-dir-input').value.trim();
+  try {
+    await api('/api/repos/clone', {
+      method: 'POST',
+      body: JSON.stringify({
+        dir,
+        repos: chosen.map((r) => ({
+          id: r.projectId || r.name,
+          name: r.name,
+          folderName: r.projectId || r.name,
+          nameWithOwner: r.nameWithOwner,
+          remote: r.remote,
+          defaultBranch: r.defaultBranch || 'main'
+        }))
+      })
+    });
+    selectedGhRepos.clear();
+    updateCloneSelectedButton();
+    toast(`Verificando e clonando ${chosen.length} repositório(s) no servidor...`, 'success');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
 document.getElementById('btn-scan-repos').addEventListener('click', async () => {
   const dir = document.getElementById('scan-dir-input').value.trim();
   try {
     await api('/api/scan', { method: 'POST', body: JSON.stringify({ dir }) });
-    toast(ui.state.runner.online ? 'Escaneando pasta no PC...' : 'Scan enfileirado (aguardando runner conectar).', 'info');
+    toast(ui.state.runner.online ? 'Escaneando pasta no servidor...' : 'Scan enfileirado (aguardando runner conectar).', 'info');
   } catch (err) { toast(err.message, 'error'); }
 });
 
@@ -1113,9 +1297,10 @@ function renderRunnerTab() {
   const caps = runner.capabilities || {};
   document.getElementById('runner-info-body').innerHTML = `
     <div class="kv-row"><span class="muted">Hostname</span><strong>${esc(runner.hostname || '—')}</strong></div>
+    <div class="kv-row"><span class="muted">Sistema</span><span>${esc(runner.osPlatform || '—')}</span></div>
     <div class="kv-row"><span class="muted">Último heartbeat</span><span>${fmtDate(runner.lastSeenAt)}</span></div>
     <div class="kv-row"><span class="muted">Pasta do Hub</span><span class="mono" style="font-size:12px">${esc(runner.hubDir || '—')}</span></div>
-    <div class="kv-row"><span class="muted">Pasta padrão de Scan</span><span class="mono" style="font-size:12px">${esc(runner.scanDir || '—')}</span></div>
+    <div class="kv-row"><span class="muted">Pasta dos Repos (REPOS_DIR)</span><span class="mono" style="font-size:12px">${esc(runner.scanDir || '—')}</span></div>
     <div class="kv-row"><span class="muted">Claude Code CLI</span><span class="badge ${caps.claude ? 'badge-success' : 'badge-muted'}">${caps.claude ? 'Detectado' : 'Não detectado'}</span></div>
     <div class="kv-row"><span class="muted">GitHub CLI (gh)</span><span class="badge ${caps.gh ? 'badge-success' : 'badge-muted'}">${caps.gh ? 'Detectado' : 'Não detectado'}</span></div>
     <div class="kv-row"><span class="muted">Antigravity API</span><span class="badge ${caps.antigravity ? 'badge-success' : 'badge-info'}">${caps.antigravity ? 'Conectado' : 'Modo assistido + sync'}</span></div>
@@ -1130,7 +1315,7 @@ function renderRunnerTab() {
   const envSnippet = [
     `PANEL_URL=${window.location.origin}`,
     `RUNNER_TOKEN=${token || '<cole-seu-RUNNER_TOKEN-do-Coolify>'}`,
-    `SCAN_DIR=C:/Users/jhoei/Documents`,
+    `REPOS_DIR=${runner.scanDir || '/home/ubuntu/repos'}`,
     `POLL_INTERVAL_MS=4000`
   ].join('\n');
   document.getElementById('env-runner-snippet').textContent = envSnippet;

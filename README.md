@@ -1,60 +1,57 @@
-# Auto-Improver Panel (Coolify + Runner Local)
+# Auto-Improver Panel (Coolify + Runner Ubuntu)
 
-Painel visual do **Auto-Improver Hub** pronto para deploy no **Coolify**, conectado de forma segura ao runner leve (`runner.mjs`) no seu PC Windows.
+Painel visual do **Auto-Improver Hub** pronto para deploy no **Coolify**, conectado de forma segura ao runner leve (`runner/runner.mjs`) rodando 24/7 no seu **servidor Ubuntu** via `systemd`.
 
 ## Recursos
 
 - **Lançar Melhoria**: escolha 1 ou vários projetos (ou `Auto`), modo (`auto`, `bugs-tests`, `refactor-perf`, `ux-ui`, `security`, `backlog`), instruções extras, formato de saída (`PR Pronto`, `PR Draft`, `Só Branch`, `Só Relatório`) e agente (`Auto`, `Claude Code`, `Antigravity`).
-- **Saídas & Logs em tempo real (SSE)**: acompanhe o console ao vivo, resultado dos quality gates, arquivos alterados, relatórios completos e links diretos para os PRs abertos no GitHub.
-- **Projetos & Backlogs**: ative/pause projetos, edite checks e modos, edite itens do backlog (checklist visual ou Markdown) e escaneie novas pastas Git locais para adicionar ao hub.
+- **Escolher & Clonar do GitHub**: lista seus repositórios via `gh`, **verifica automaticamente quais já estão clonados no servidor** (por remote e por pasta) e clona apenas os que você marcar — sem duplicar nada.
+- **Saídas & Logs em tempo real (SSE)**: acompanhe o console ao vivo, quality gates, arquivos alterados, relatórios completos e links diretos para os PRs no GitHub.
+- **Projetos & Backlogs**: ative/pause projetos, edite checks/modos e gerencie backlogs direto pelo navegador.
 
 ---
 
-## Deploy no Coolify (Passo a Passo)
+## Passo 1 — Deploy do Painel no Coolify
 
-1. Crie um repositório no GitHub com o conteúdo desta pasta `panel/` (ex.: `auto-improver-panel`).
-2. No **Coolify**:
-   - **New Resource → Application → Public/Private Git Repository** e selecione o repo.
-   - **Build Pack**: `Dockerfile` (já incluso na raiz de `panel/`).
-   - **Ports Exposes**: `3847`.
-   - **Storages (Persistent Volume)**: adicione um volume montado em `/data` para manter histórico, fila e tokens entre redeploys.
+1. No **Coolify**:
+   - **+ Add Resource → Public Repository** (ou via sua conta GitHub)
+   - Repositório: `https://github.com/froeder/autoImprove` · Branch: `main`
+   - **Build Pack**: `Dockerfile`
+   - **Ports Exposes**: `3847`
+   - **Storages (Volume Mount)**: nome `auto-improver-data` montado em `/data`
    - **Environment Variables**:
-     - `PANEL_PASSWORD`: senha de acesso ao painel web.
-     - `RUNNER_TOKEN`: token secreto (ou deixe vazio para gerar automaticamente e copiar da aba **Runner**).
+     - `PANEL_PASSWORD`: senha para acessar o painel web.
+     - `RUNNER_TOKEN`: opcional (se vazio, o painel gera automaticamente e exibe na aba **Runner**).
    - Configure seu domínio (ex.: `https://improver.seudominio.com`) e clique em **Deploy**.
 
 ---
 
-## Conectar seu PC Windows (Runner Local)
+## Passo 2 — Instalar o Runner no Servidor Ubuntu (systemd)
 
-1. Na pasta `C:/Users/jhoei/Documents/auto-improver`, copie `.env.runner.example` para `.env.runner` (ou copie o bloco pronto direto da aba **Runner** do painel):
+No seu servidor Ubuntu (com Node.js 20+, `git`, `gh` autenticado via `gh auth login`, e `claude` autenticado via `claude login`):
 
-   ```env
-   PANEL_URL=https://improver.seudominio.com
-   RUNNER_TOKEN=<seu-token>
-   SCAN_DIR=C:/Users/jhoei/Documents
-   POLL_INTERVAL_MS=4000
-   ```
+```bash
+git clone https://github.com/froeder/autoImprove.git ~/auto-improver
+cd ~/auto-improver/runner
+bash setup-ubuntu.sh
+```
 
-2. Inicie o runner no PowerShell:
+O script `setup-ubuntu.sh`:
+1. Verifica Node.js, `git`, `gh` e `claude`.
+2. Cria o `.env.runner` pedindo a URL do painel no Coolify, o `RUNNER_TOKEN` e a pasta onde os repos ficarão (`~/repos` por padrão).
+3. Instala e ativa o serviço `systemd` (`auto-improver-runner.service`) para rodar 24/7.
+4. Opcionalmente abre a seleção interativa de repositórios para clonar (também disponível na aba **Projetos → Buscar do GitHub** do painel).
 
-   ```powershell
-   cd C:\Users\jhoei\Documents\auto-improver
-   .\start-runner.ps1
-   ```
+### Comandos úteis no Ubuntu
 
-O runner conecta **de saída** via HTTPS para o Coolify — não precisa abrir nenhuma porta no roteador.
+```bash
+# Status e logs do runner
+sudo systemctl status auto-improver-runner
+journalctl -u auto-improver-runner -f
 
----
+# Escolher quais repos clonar pelo terminal (verifica antes se já está clonado)
+node ~/auto-improver/runner/improver.mjs clone --interactive
 
-## Testar localmente antes de subir no Coolify
-
-```powershell
-# Terminal 1: iniciar painel local em http://localhost:3847
-cd C:\Users\jhoei\Documents\auto-improver\panel
-node server.mjs
-
-# Terminal 2: conectar o runner apontando para http://localhost:3847
-cd C:\Users\jhoei\Documents\auto-improver
-.\start-runner.ps1
+# Listar repos do GitHub com status de clone
+node ~/auto-improver/runner/improver.mjs gh-repos
 ```

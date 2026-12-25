@@ -1,4 +1,5 @@
 data/
+runner/
 .env
 .env.*
 !.env.example

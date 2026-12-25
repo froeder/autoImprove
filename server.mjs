@@ -379,6 +379,30 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 202, { ok: true, command: cmd });
       }
 
+      if (method === 'POST' && pathname === '/api/github/repos') {
+        const body = await readJsonBody(req);
+        const cmd = store.enqueueCommand('list-github-repos', {
+          dir: (body.dir || '').trim() || undefined,
+          limit: Number(body.limit || 100),
+          owner: (body.owner || '').trim() || undefined
+        });
+        broadcast('state', store.getPublicSnapshot({ includeRunnerToken: true }));
+        return sendJson(res, 202, { ok: true, command: cmd });
+      }
+
+      if (method === 'POST' && pathname === '/api/repos/clone') {
+        const body = await readJsonBody(req);
+        if (!Array.isArray(body.repos) || body.repos.length === 0) {
+          return sendJson(res, 400, { error: 'Selecione ao menos um repositório para clonar.' });
+        }
+        const cmd = store.enqueueCommand('clone-repos', {
+          dir: (body.dir || '').trim() || undefined,
+          repos: body.repos
+        });
+        broadcast('state', store.getPublicSnapshot({ includeRunnerToken: true }));
+        return sendJson(res, 202, { ok: true, command: cmd });
+      }
+
       if (method === 'POST' && pathname === '/api/projects/add') {
         const body = await readJsonBody(req);
         if (!Array.isArray(body.projects) || body.projects.length === 0) {

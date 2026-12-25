@@ -1,0 +1,254 @@
+{
+  "defaults": {
+    "prDraft": false,
+    "prLabel": "auto-improve",
+    "prLabelColor": "5319E7",
+    "prLabelDescription": "Melhoria autônoma gerada pelo Auto-Improver",
+    "staleLockMinutes": 120,
+    "modes": [
+      "bugs-tests",
+      "refactor-perf",
+      "ux-ui",
+      "security",
+      "backlog"
+    ]
+  },
+  "projects": [
+    {
+      "id": "postaAi",
+      "name": "PostaAI / ReelScheduler",
+      "path": "",
+      "remote": "https://github.com/froeder/postaAi.git",
+      "defaultBranch": "main",
+      "enabled": true,
+      "stack": "Next.js 14, TypeScript, Prisma, PostgreSQL, Vitest, Worker",
+      "worktreeDeps": "npm-ci",
+      "worktreeSetup": [
+        "npx prisma generate"
+      ],
+      "checks": [
+        "npx tsc --noEmit",
+        "npm test"
+      ],
+      "allowedModes": [
+        "bugs-tests",
+        "refactor-perf",
+        "ux-ui",
+        "security",
+        "backlog"
+      ],
+      "protectedPaths": [
+        ".env*",
+        "prisma/migrations/**",
+        "*.patch"
+      ],
+      "backlogFile": "backlogs/postaAi.md",
+      "notes": "Worktree roda com node_modules isolado e prisma generate próprio; evitar alterar migrations já aplicadas."
+    },
+    {
+      "id": "PrivadIn",
+      "name": "PrivadIn",
+      "path": "",
+      "remote": "https://github.com/froeder/PrivadIn.git",
+      "defaultBranch": "main",
+      "enabled": true,
+      "stack": "Vite, React, Firebase, Capacitor/Mobile",
+      "worktreeDeps": "npm-ci",
+      "worktreeSetup": [],
+      "checks": [
+        "npm run build"
+      ],
+      "allowedModes": [
+        "bugs-tests",
+        "refactor-perf",
+        "ux-ui",
+        "security",
+        "backlog"
+      ],
+      "protectedPaths": [
+        ".env*",
+        "google-services.json",
+        "*.keystore"
+      ],
+      "backlogFile": "backlogs/PrivadIn.md",
+      "notes": "Atenção especial a firestore.rules ao trabalhar no modo security."
+    },
+    {
+      "id": "insta-muse",
+      "name": "InstaMuse",
+      "path": "",
+      "remote": "https://github.com/froeder/instaMuse.git",
+      "defaultBranch": "main",
+      "enabled": true,
+      "stack": "JavaScript/Node, Firebase, Firestore",
+      "worktreeDeps": "npm-ci",
+      "worktreeSetup": [],
+      "checks": [
+        "npm test"
+      ],
+      "allowedModes": [
+        "bugs-tests",
+        "refactor-perf",
+        "ux-ui",
+        "security",
+        "backlog"
+      ],
+      "protectedPaths": [
+        ".env*",
+        "serviceAccount*.json"
+      ],
+      "backlogFile": "backlogs/insta-muse.md"
+    },
+    {
+      "id": "megaVirada",
+      "name": "MegaVirada",
+      "path": "",
+      "remote": "https://github.com/froeder/megaVirada.git",
+      "defaultBranch": "main",
+      "enabled": true,
+      "stack": "Vite, TypeScript, Tailwind CSS, Firebase",
+      "worktreeDeps": "npm-ci",
+      "worktreeSetup": [],
+      "checks": [
+        "npx tsc --noEmit",
+        "npm run build"
+      ],
+      "allowedModes": [
+        "bugs-tests",
+        "refactor-perf",
+        "ux-ui",
+        "security",
+        "backlog"
+      ],
+      "protectedPaths": [
+        ".env*",
+        "catalog.tmp.json"
+      ],
+      "backlogFile": "backlogs/megaVirada.md"
+    },
+    {
+      "id": "pipocaExplica",
+      "name": "PipocaExplica",
+      "path": "",
+      "remote": "https://github.com/froeder/pipocaExplica.git",
+      "defaultBranch": "main",
+      "enabled": true,
+      "stack": "Python (pyproject.toml), Docker",
+      "linkNodeModules": false,
+      "checks": [
+        "python3 -m compileall -q src"
+      ],
+      "allowedModes": [
+        "bugs-tests",
+        "refactor-perf",
+        "security",
+        "backlog"
+      ],
+      "protectedPaths": [
+        ".env*",
+        "data/**",
+        "*.patch"
+      ],
+      "backlogFile": "backlogs/pipocaExplica.md",
+      "notes": "Se pytest estiver disponível no ambiente do projeto, rodar pytest também."
+    },
+    {
+      "id": "twitch-shorts",
+      "name": "Twitch Shorts",
+      "path": "",
+      "remote": "https://github.com/froeder/twitch-shorts.git",
+      "defaultBranch": "main",
+      "enabled": true,
+      "stack": "Python, FFmpeg, Docker",
+      "linkNodeModules": false,
+      "checks": [
+        "python3 -m compileall -q ."
+      ],
+      "allowedModes": [
+        "bugs-tests",
+        "refactor-perf",
+        "security",
+        "backlog"
+      ],
+      "protectedPaths": [
+        ".env*",
+        "config.json",
+        "dados/**"
+      ],
+      "backlogFile": "backlogs/twitch-shorts.md",
+      "notes": "Nunca comitar config.json ou arquivos de mídia em dados/."
+    },
+    {
+      "id": "painelCasa",
+      "name": "Painel Casa",
+      "path": "",
+      "remote": "https://github.com/froeder/painelCasa.git",
+      "defaultBranch": "main",
+      "enabled": true,
+      "stack": "Node.js, HTML/PWA, Docker",
+      "worktreeDeps": "junction",
+      "worktreeSetup": [],
+      "checks": [
+        "node --check server.js"
+      ],
+      "allowedModes": [
+        "bugs-tests",
+        "refactor-perf",
+        "ux-ui",
+        "security",
+        "backlog"
+      ],
+      "protectedPaths": [
+        ".env*"
+      ],
+      "backlogFile": "backlogs/painelCasa.md"
+    },
+    {
+      "id": "minhasMusicas",
+      "name": "Minhas Músicas",
+      "path": "",
+      "remote": "https://github.com/froeder/minhasMusicas.git",
+      "defaultBranch": "main",
+      "enabled": true,
+      "stack": "Docker, Downloader",
+      "linkNodeModules": false,
+      "checks": [],
+      "allowedModes": [
+        "bugs-tests",
+        "refactor-perf",
+        "security",
+        "backlog"
+      ],
+      "protectedPaths": [
+        ".env*"
+      ],
+      "backlogFile": "backlogs/minhasMusicas.md",
+      "notes": "Validar sintaxe conforme a linguagem dos arquivos modificados."
+    },
+    {
+      "id": "esp32",
+      "name": "Bichinho ESP32",
+      "path": "",
+      "remote": "https://github.com/froeder/bichinho-esp32.git",
+      "defaultBranch": "main",
+      "enabled": true,
+      "stack": "ESP32 / CYD, monitor-pc, servidor",
+      "linkNodeModules": false,
+      "checks": [],
+      "allowedModes": [
+        "bugs-tests",
+        "refactor-perf",
+        "ux-ui",
+        "security",
+        "backlog"
+      ],
+      "protectedPaths": [
+        ".env*",
+        "**/secrets.h",
+        "**/wifi_config.h"
+      ],
+      "backlogFile": "backlogs/esp32.md",
+      "notes": "Validar sintaxe dos módulos alterados (Python/JS/C++ conforme a pasta tocada)."
+    }
+  ]
+}

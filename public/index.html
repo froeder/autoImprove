@@ -199,12 +199,42 @@
       <section id="tab-projects" class="tab-panel">
         <div class="card scan-bar">
           <div class="scan-bar-info">
-            <h3>🔍 Descobrir novos repositórios no PC</h3>
-            <p class="muted">Escaneia uma pasta local em busca de repositórios Git com remote configurado para adicionar ao Hub.</p>
+            <h3>📦 Escolher &amp; Clonar repositórios do GitHub no servidor</h3>
+            <p class="muted">Lista seus repositórios do GitHub, verifica automaticamente quais já estão clonados no servidor e clona apenas os que você selecionar.</p>
           </div>
           <div class="scan-bar-controls">
-            <input id="scan-dir-input" type="text" class="input-sm" placeholder="C:/Users/jhoei/Documents" />
-            <button id="btn-scan-repos" type="button" class="btn btn-primary btn-sm">Escanear agora</button>
+            <input id="clone-dir-input" type="text" class="input-sm" placeholder="/home/ubuntu/repos" />
+            <button id="btn-fetch-gh-repos" type="button" class="btn btn-primary btn-sm">Buscar do GitHub</button>
+          </div>
+        </div>
+
+        <div id="clone-result-banner" class="card compact hidden"></div>
+
+        <div id="gh-repos-card" class="card hidden">
+          <div class="card-header">
+            <div>
+              <h3>Repositórios do GitHub</h3>
+              <p id="gh-repos-meta" class="muted"></p>
+            </div>
+            <div class="inline-actions">
+              <input id="gh-repos-search" type="search" class="input-sm" placeholder="Filtrar repositório..." />
+              <button id="btn-gh-select-available" type="button" class="btn btn-ghost btn-sm">Marcar disponíveis</button>
+              <button id="btn-gh-clear-selection" type="button" class="btn btn-ghost btn-sm">Limpar</button>
+              <button id="btn-clone-selected" type="button" class="btn btn-primary btn-sm">Clonar selecionados</button>
+              <button id="btn-dismiss-gh" type="button" class="btn btn-ghost btn-sm">Fechar</button>
+            </div>
+          </div>
+          <div id="gh-repos-list" class="scan-list"></div>
+        </div>
+
+        <div class="card scan-bar">
+          <div class="scan-bar-info">
+            <h3>🔍 Descobrir repositórios já existentes em uma pasta do servidor</h3>
+            <p class="muted">Escaneia uma pasta local em busca de repositórios Git já clonados para adicionar ao Hub.</p>
+          </div>
+          <div class="scan-bar-controls">
+            <input id="scan-dir-input" type="text" class="input-sm" placeholder="/home/ubuntu/repos" />
+            <button id="btn-scan-repos" type="button" class="btn btn-ghost btn-sm">Escanear pasta</button>
           </div>
         </div>
 
@@ -231,8 +261,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2>Status do Runner Local</h2>
-                <p class="muted">Ponte leve rodando no seu PC Windows conectada de saída a este painel.</p>
+                <h2>Status do Runner</h2>
+                <p class="muted">Ponte leve rodando no seu servidor Ubuntu (via systemd) conectada de saída a este painel.</p>
               </div>
               <span id="runner-status-badge" class="badge badge-muted">Offline</span>
             </div>
@@ -242,8 +272,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2>Conectar seu PC a este Painel</h2>
-                <p class="muted">Copie o arquivo <code>.env.runner</code> para <code>C:/Users/jhoei/Documents/auto-improver/.env.runner</code> e inicie o runner.</p>
+                <h2>Conectar seu servidor Ubuntu a este Painel</h2>
+                <p class="muted">Clone este repositório no Ubuntu, configure o <code>.env.runner</code> e ative o serviço <code>systemd</code>.</p>
               </div>
             </div>
 
@@ -254,15 +284,16 @@
               <button id="btn-copy-token" type="button" class="btn btn-ghost btn-sm">Copiar</button>
             </div>
 
-            <div class="sublabel mt-16">Conteúdo pronto do <code>.env.runner</code></div>
+            <div class="sublabel mt-16">Conteúdo pronto do <code>.env.runner</code> (Ubuntu)</div>
             <pre id="env-runner-snippet" class="code-block"></pre>
             <div class="inline-actions mt-8">
               <button id="btn-copy-env" type="button" class="btn btn-primary btn-sm">Copiar .env.runner</button>
             </div>
 
-            <div class="sublabel mt-16">Comando no PC Windows (PowerShell)</div>
-            <pre class="code-block">cd C:\Users\jhoei\Documents\auto-improver
-.\start-runner.ps1</pre>
+            <div class="sublabel mt-16">Instalação rápida no servidor Ubuntu (systemd)</div>
+            <pre id="ubuntu-install-snippet" class="code-block">git clone https://github.com/froeder/autoImprove.git ~/auto-improver
+cd ~/auto-improver/runner
+bash setup-ubuntu.sh</pre>
           </div>
         </div>
       </section>
